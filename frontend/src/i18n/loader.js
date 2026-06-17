@@ -35,17 +35,36 @@ export async function loadLanguagePack(lang) {
     loadDiffLanguage(lang),
   ]);
 
-  const merged = {
-    ...baseData.translations,
-    ...diffData.translations,
-  };
+  const baseTranslations = baseData.translations || {};
+  const diffTranslations = diffData.translations || {};
+
+  const merged = {};
+  Object.keys(baseTranslations).forEach(key => {
+    const baseValue = baseTranslations[key] || '';
+    const diffValue = diffTranslations[key];
+
+    if (diffValue !== undefined && diffValue !== null && diffValue.trim() !== '') {
+      merged[key] = diffValue;
+    } else {
+      merged[key] = baseValue;
+    }
+  });
+
+  const fallbackKeys = new Set();
+  Object.keys(baseTranslations).forEach(key => {
+    const diffValue = diffTranslations[key];
+    if (diffValue === undefined || diffValue === null || diffValue.trim() === '') {
+      fallbackKeys.add(key);
+    }
+  });
 
   const result = {
     lang,
     baseLanguage: baseData.baseLanguage,
-    baseTranslations: baseData.translations,
-    diffTranslations: diffData.translations,
+    baseTranslations,
+    diffTranslations,
     translations: merged,
+    fallbackKeys: Array.from(fallbackKeys),
   };
 
   cache.set(lang, result);
@@ -56,8 +75,13 @@ export function clearCache() {
   cache.clear();
 }
 
+export function clearLangCache(lang) {
+  cache.delete(lang);
+}
+
 export const i18nLoader = {
   loadLanguagePack,
   clearCache,
+  clearLangCache,
   detectBrowserLanguage,
 };

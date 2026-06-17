@@ -1,0 +1,18 @@
+{
+  "common.confirm": "確認",
+  "common.cancel": "キャンセル",
+  "common.save": "",
+  "common.delete": "",
+  "common.search": "",
+  "page.home.title": "",
+  "page.home.welcome": "",
+  "page.home.description": "",
+  "page.about.title": "",
+  "page.about.content": "",
+  "user.login": "",
+  "user.logout": "",
+  "user.profile": "",
+  "message.success": "",
+  "message.error": "",
+  "message.loading": ""
+}

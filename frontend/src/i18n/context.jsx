@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { loadLanguagePack, clearCache, detectBrowserLanguage } from './loader.js';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { loadLanguagePack, clearCache, clearLangCache, detectBrowserLanguage } from './loader.js';
 
 const I18nContext = createContext(null);
 
@@ -9,59 +9,51 @@ export function I18nProvider({ children, availableLanguages = [] }) {
   const [currentLang, setCurrentLang] = useState(null);
   const [langPack, setLangPack] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [fallbackMap, setFallbackMap] = useState({});
 
-  const getFallbackValue = useCallback((key) => {
-    if (!langPack || !langPack.baseTranslations) return key;
-    const baseValue = langPack.baseTranslations[key];
-    return baseValue !== undefined ? baseValue : key;
+  const fallbackSet = useMemo(() => {
+    if (!langPack || !langPack.fallbackKeys) return new Set();
+    return new Set(langPack.fallbackKeys);
   }, [langPack]);
 
-  const t = useCallback((key, options = {}) => {
+  const t = useCallback((key) => {
     if (!langPack || !langPack.translations) return key;
-
     const value = langPack.translations[key];
-
-    if (value === undefined || value === null || value.trim() === '') {
-      const fallbackValue = getFallbackValue(key);
-
-      if (options.showFallbackIndicator !== false && fallbackValue !== key) {
-        setFallbackMap(prev => ({ ...prev, [key]: true }));
-      }
-
-      return fallbackValue;
-    }
-
-    setFallbackMap(prev => {
-      if (prev[key]) {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      }
-      return prev;
-    });
-
-    return value;
-  }, [langPack, getFallbackValue]);
+    return value !== undefined ? value : key;
+  }, [langPack]);
 
   const isFallback = useCallback((key) => {
-    return !!fallbackMap[key];
-  }, [fallbackMap]);
+    return fallbackSet.has(key);
+  }, [fallbackSet]);
 
   const changeLanguage = useCallback(async (lang) => {
     setLoading(true);
     try {
+      clearLangCache(lang);
       const pack = await loadLanguagePack(lang);
       setLangPack(pack);
       setCurrentLang(lang);
       localStorage.setItem(STORAGE_KEY, lang);
-      clearCache();
     } catch (error) {
       console.error('切换语言失败:', error);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const refreshTranslations = useCallback(async () => {
+    if (!currentLang) return;
+    setLoading(true);
+    try {
+      clearLangCache(currentLang);
+      clearCache();
+      const pack = await loadLanguagePack(currentLang);
+      setLangPack(pack);
+    } catch (error) {
+      console.error('刷新语言包失败:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentLang]);
 
   const init = useCallback(async () => {
     setLoading(true);
@@ -93,6 +85,7 @@ export function I18nProvider({ children, availableLanguages = [] }) {
     changeLanguage,
     isFallback,
     langPack,
+    refreshTranslations,
   };
 
   return (

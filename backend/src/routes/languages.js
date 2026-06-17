@@ -36,7 +36,11 @@ router.post('/', (req, res) => {
     languages.push(newLang);
     store.saveLanguages(languages);
 
-    store.saveTranslations(code, {});
+    const keys = store.getKeys();
+    const emptyTrans = {};
+    keys.forEach(k => { emptyTrans[k.key] = ''; });
+    store.saveDraftTranslations(code, emptyTrans);
+    store.savePublishedTranslations(code, { ...emptyTrans });
 
     res.json({
       ...newLang,
@@ -96,10 +100,11 @@ router.delete('/:code', (req, res) => {
     store.saveLanguages(filtered);
 
     try {
-      fs.unlinkSync(store.getTranslationPath(code));
-    } catch (e) {
-      // Ignore if file doesn't exist
-    }
+      fs.unlinkSync(store.getDraftPath(code));
+    } catch (e) {}
+    try {
+      fs.unlinkSync(store.getPublishedPath(code));
+    } catch (e) {}
 
     res.json({ success: true });
   } catch (error) {
@@ -112,6 +117,31 @@ router.get('/:code/progress', (req, res) => {
     const { code } = req.params;
     const progress = calculateProgress(code);
     res.json(progress);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/:code/missing', (req, res) => {
+  try {
+    const { code } = req.params;
+    const missing = store.getMissingTranslations(code);
+    res.json({
+      total: missing.length,
+      entries: missing,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/:code/import-history', (req, res) => {
+  try {
+    const { code } = req.params;
+    const { limit = 20 } = req.query;
+    let history = store.getImportHistory();
+    history = history.filter(h => h.language === code);
+    res.json(history.slice(0, parseInt(limit)));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

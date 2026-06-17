@@ -31,9 +31,13 @@ router.post('/keys', (req, res) => {
 
     const languages = store.getLanguages();
     languages.forEach(lang => {
-      const trans = store.getTranslations(lang.code);
-      trans[key] = '';
-      store.saveTranslations(lang.code, trans);
+      const draft = store.getDraftTranslations(lang.code);
+      draft[key] = '';
+      store.saveDraftTranslations(lang.code, draft);
+
+      const published = store.getPublishedTranslations(lang.code);
+      published[key] = '';
+      store.savePublishedTranslations(lang.code, published);
     });
 
     res.json(newKey);
@@ -45,7 +49,17 @@ router.post('/keys', (req, res) => {
 router.get('/:lang', (req, res) => {
   try {
     const { lang } = req.params;
-    const translations = store.getTranslations(lang);
+    const translations = store.getPublishedTranslations(lang);
+    res.json(translations);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/:lang/draft', (req, res) => {
+  try {
+    const { lang } = req.params;
+    const translations = store.getDraftTranslations(lang);
     res.json(translations);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -55,7 +69,7 @@ router.get('/:lang', (req, res) => {
 router.get('/:lang/base', (req, res) => {
   try {
     const defaultLang = store.getDefaultLanguage();
-    const baseTranslations = store.getTranslations(defaultLang.code);
+    const baseTranslations = store.getPublishedTranslations(defaultLang.code);
     res.json({
       baseLanguage: defaultLang.code,
       translations: baseTranslations,
@@ -69,20 +83,25 @@ router.get('/:lang/diff', (req, res) => {
   try {
     const { lang } = req.params;
     const defaultLang = store.getDefaultLanguage();
-    const baseTranslations = store.getTranslations(defaultLang.code);
-    const targetTranslations = store.getTranslations(lang);
-
-    const diff = {};
-    Object.keys(targetTranslations).forEach(key => {
-      if (targetTranslations[key] !== baseTranslations[key]) {
-        diff[key] = targetTranslations[key];
-      }
-    });
+    const diff = store.getDiff(lang);
 
     res.json({
       baseLanguage: defaultLang.code,
       targetLanguage: lang,
       translations: diff,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/:lang/missing', (req, res) => {
+  try {
+    const { lang } = req.params;
+    const missing = store.getMissingTranslations(lang);
+    res.json({
+      total: missing.length,
+      entries: missing,
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -96,13 +115,22 @@ router.get('/:lang/workbench', (req, res) => {
 
     const keys = store.getKeys();
     const defaultLang = store.getDefaultLanguage();
-    const baseTrans = store.getTranslations(defaultLang.code);
-    const targetTrans = store.getTranslations(lang);
+    const baseTrans = store.getPublishedTranslations(defaultLang.code);
+    const draftTrans = store.getDraftTranslations(lang);
+    const publishedTrans = store.getPublishedTranslations(lang);
 
     let entries = keys.map(k => {
       const baseValue = baseTrans[k.key] || '';
-      const targetValue = targetTrans[k.key] || '';
-      const isCompleted = targetValue.trim() !== '';
+      const draftValue = draftTrans[k.key] || '';
+      const publishedValue = publishedTrans[k.key] || '';
+      const isDraftCompleted = draftValue.trim() !== '';
+      const isPublishedCompleted = publishedValue.trim() !== '';
+      const hasDiff = draftValue !== publishedValue;
+
+      let publishStatus = 'synced';
+      if (!isPublishedCompleted && isDraftCompleted) publishStatus = 'draft-only';
+      else if (hasDiff) publishStatus = 'modified';
+      else if (!isDraftCompleted) publishStatus = 'pending';
 
       return {
         key: k.key,
@@ -110,16 +138,24 @@ router.get('/:lang/workbench', (req, res) => {
         category: k.category,
         baseValue,
         baseLanguage: defaultLang.code,
-        targetValue,
+        draftValue,
+        publishedValue,
         targetLanguage: lang,
-        isCompleted,
+        isDraftCompleted,
+        isPublishedCompleted,
+        publishStatus,
+        hasDiff,
       };
     });
 
     if (status === 'pending') {
-      entries = entries.filter(e => !e.isCompleted);
-    } else if (status === 'completed') {
-      entries = entries.filter(e => e.isCompleted);
+      entries = entries.filter(e => !e.isDraftCompleted);
+    } else if (status === 'draft') {
+      entries = entries.filter(e => e.isDraftCompleted && !e.isPublishedCompleted);
+    } else if (status === 'modified') {
+      entries = entries.filter(e => e.hasDiff);
+    } else if (status === 'published') {
+      entries = entries.filter(e => e.isPublishedCompleted && !e.hasDiff);
     }
 
     if (category && category !== 'all') {
@@ -147,9 +183,9 @@ router.put('/:lang/entry', (req, res) => {
       return res.status(400).json({ error: '翻译键不能为空' });
     }
 
-    const translations = store.getTranslations(lang);
+    const translations = store.getDraftTranslations(lang);
     translations[key] = value;
-    store.saveTranslations(lang, translations);
+    store.saveDraftTranslations(lang, translations);
 
     res.json({ success: true, key, value });
   } catch (error) {
@@ -166,15 +202,95 @@ router.put('/:lang/batch', (req, res) => {
       return res.status(400).json({ error: 'entries 必须是数组' });
     }
 
-    const translations = store.getTranslations(lang);
+    const translations = store.getDraftTranslations(lang);
+    const updated = [];
     entries.forEach(e => {
       if (e.key) {
         translations[e.key] = e.value || '';
+        updated.push(e.key);
       }
     });
-    store.saveTranslations(lang, translations);
+    store.saveDraftTranslations(lang, translations);
 
-    res.json({ success: true, updated: entries.length });
+    res.json({ success: true, updated: updated.length, updatedKeys: updated });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/:lang/diff-publish', (req, res) => {
+  try {
+    const { lang } = req.params;
+    const diff = store.getDraftPublishedDiff(lang);
+    res.json({
+      added: diff.added,
+      modified: diff.modified,
+      unchanged: diff.unchanged,
+      summary: {
+        addedCount: diff.added.length,
+        modifiedCount: diff.modified.length,
+        unchangedCount: diff.unchanged.length,
+        willPublishCount: diff.added.length + diff.modified.length,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/:lang/publish', (req, res) => {
+  try {
+    const { lang } = req.params;
+    const { keys: targetKeys } = req.body;
+
+    const diff = store.getDraftPublishedDiff(lang);
+    const draft = store.getDraftTranslations(lang);
+    const published = store.getPublishedTranslations(lang);
+
+    let toPublish = [...diff.added, ...diff.modified];
+    if (targetKeys && targetKeys.length > 0) {
+      toPublish = toPublish.filter(e => targetKeys.includes(e.key));
+    }
+
+    toPublish.forEach(e => {
+      published[e.key] = draft[e.key] || '';
+    });
+    store.savePublishedTranslations(lang, published);
+
+    res.json({
+      success: true,
+      publishedCount: toPublish.length,
+      publishedKeys: toPublish.map(e => e.key),
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/:lang/rollback', (req, res) => {
+  try {
+    const { lang } = req.params;
+    const { keys: targetKeys } = req.body;
+
+    const diff = store.getDraftPublishedDiff(lang);
+    const draft = store.getDraftTranslations(lang);
+    const published = store.getPublishedTranslations(lang);
+
+    let toRollback = [...diff.added, ...diff.modified];
+    if (targetKeys && targetKeys.length > 0) {
+      toRollback = toRollback.filter(e => targetKeys.includes(e.key));
+    }
+
+    toRollback.forEach(e => {
+      draft[e.key] = published[e.key] || '';
+    });
+    store.saveDraftTranslations(lang, draft);
+
+    res.json({
+      success: true,
+      rolledBackCount: toRollback.length,
+      rolledBackKeys: toRollback.map(e => e.key),
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -183,12 +299,44 @@ router.put('/:lang/batch', (req, res) => {
 router.get('/:lang/export', (req, res) => {
   try {
     const { lang } = req.params;
-    const translations = store.getTranslations(lang);
-    const fileName = `translations-${lang}.json`;
+    const { version = 'published' } = req.query;
 
+    const translations = version === 'draft'
+      ? store.getDraftTranslations(lang)
+      : store.getPublishedTranslations(lang);
+
+    const fileName = `translations-${lang}-${version}.json`;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.json(translations);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/:lang/import-preview', (req, res) => {
+  try {
+    const { lang } = req.params;
+    const data = req.body;
+
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+      return res.status(400).json({ error: '导入数据必须是JSON对象' });
+    }
+
+    const preview = store.previewImport(lang, data);
+    res.json({
+      summary: {
+        total: Object.keys(data).length,
+        addedCount: preview.added.length,
+        overwrittenCount: preview.overwritten.length,
+        skippedCount: preview.skipped.length,
+        invalidCount: preview.invalid.length,
+      },
+      added: preview.added,
+      overwritten: preview.overwritten,
+      skipped: preview.skipped,
+      invalid: preview.invalid,
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -203,12 +351,63 @@ router.post('/:lang/import', (req, res) => {
       return res.status(400).json({ error: '导入数据必须是JSON对象' });
     }
 
-    const existing = store.getTranslations(lang);
-    const merged = { ...existing, ...data };
-    store.saveTranslations(lang, merged);
+    const preview = store.previewImport(lang, data);
+    const existing = store.getDraftTranslations(lang);
 
-    const importedCount = Object.keys(data).length;
-    res.json({ success: true, importedCount });
+    const successful = [];
+    const failed = [];
+    const skipped = [];
+
+    [...preview.added, ...preview.overwritten].forEach(item => {
+      try {
+        existing[item.key] = item.newValue;
+        successful.push(item.key);
+      } catch (e) {
+        failed.push({ key: item.key, reason: e.message });
+      }
+    });
+
+    preview.skipped.forEach(item => skipped.push({ key: item.key, reason: item.reason }));
+    preview.invalid.forEach(item => failed.push({ key: item.key, reason: item.reason }));
+
+    store.saveDraftTranslations(lang, existing);
+
+    store.addImportRecord({
+      language: lang,
+      totalCount: Object.keys(data).length,
+      successfulCount: successful.length,
+      failedCount: failed.length,
+      skippedCount: skipped.length,
+      successfulKeys: successful,
+      failedKeys: failed,
+      skippedKeys: skipped,
+    });
+
+    res.json({
+      success: true,
+      summary: {
+        total: Object.keys(data).length,
+        successful: successful.length,
+        failed: failed.length,
+        skipped: skipped.length,
+      },
+      successful,
+      failed,
+      skipped,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/import-history', (req, res) => {
+  try {
+    const { lang, limit = 20 } = req.query;
+    let history = store.getImportHistory();
+    if (lang) {
+      history = history.filter(h => h.language === lang);
+    }
+    res.json(history.slice(0, parseInt(limit)));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
