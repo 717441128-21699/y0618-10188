@@ -1,0 +1,18 @@
+{
+  "common.confirm": "Confirm",
+  "common.cancel": "Cancel",
+  "common.save": "Save",
+  "common.delete": "Delete",
+  "common.search": "Search...",
+  "page.home.title": "Multilingual CMS",
+  "page.home.welcome": "Welcome to Multilingual CMS",
+  "page.home.description": "",
+  "page.about.title": "",
+  "page.about.content": "",
+  "user.login": "",
+  "user.logout": "",
+  "user.profile": "",
+  "message.success": "",
+  "message.error": "",
+  "message.loading": ""
+}

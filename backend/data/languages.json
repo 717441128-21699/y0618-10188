@@ -1,0 +1,17 @@
+[
+  {
+    "code": "zh",
+    "name": "中文",
+    "isDefault": true
+  },
+  {
+    "code": "en",
+    "name": "English",
+    "isDefault": false
+  },
+  {
+    "code": "ja",
+    "name": "日本語",
+    "isDefault": false
+  }
+]

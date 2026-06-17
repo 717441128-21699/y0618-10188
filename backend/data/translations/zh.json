@@ -1,0 +1,18 @@
+{
+  "common.confirm": "确认",
+  "common.cancel": "取消",
+  "common.save": "保存",
+  "common.delete": "删除",
+  "common.search": "请输入关键词搜索...",
+  "page.home.title": "多语言内容管理系统",
+  "page.home.welcome": "欢迎使用多语言CMS",
+  "page.home.description": "这是一个支持多种语言的内容管理平台，您可以轻松管理不同语言的翻译内容。",
+  "page.about.title": "关于我们",
+  "page.about.content": "我们致力于提供高效的多语言内容管理解决方案。",
+  "user.login": "登录",
+  "user.logout": "登出",
+  "user.profile": "个人中心",
+  "message.success": "操作成功",
+  "message.error": "操作失败，请重试",
+  "message.loading": "加载中..."
+}

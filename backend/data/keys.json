@@ -1,0 +1,82 @@
+[
+  {
+    "key": "common.confirm",
+    "description": "确认按钮",
+    "category": "通用"
+  },
+  {
+    "key": "common.cancel",
+    "description": "取消按钮",
+    "category": "通用"
+  },
+  {
+    "key": "common.save",
+    "description": "保存按钮",
+    "category": "通用"
+  },
+  {
+    "key": "common.delete",
+    "description": "删除按钮",
+    "category": "通用"
+  },
+  {
+    "key": "common.search",
+    "description": "搜索输入框提示",
+    "category": "通用"
+  },
+  {
+    "key": "page.home.title",
+    "description": "首页标题",
+    "category": "页面"
+  },
+  {
+    "key": "page.home.welcome",
+    "description": "首页欢迎语",
+    "category": "页面"
+  },
+  {
+    "key": "page.home.description",
+    "description": "首页描述",
+    "category": "页面"
+  },
+  {
+    "key": "page.about.title",
+    "description": "关于页面标题",
+    "category": "页面"
+  },
+  {
+    "key": "page.about.content",
+    "description": "关于页面内容",
+    "category": "页面"
+  },
+  {
+    "key": "user.login",
+    "description": "登录按钮",
+    "category": "用户"
+  },
+  {
+    "key": "user.logout",
+    "description": "登出按钮",
+    "category": "用户"
+  },
+  {
+    "key": "user.profile",
+    "description": "个人中心",
+    "category": "用户"
+  },
+  {
+    "key": "message.success",
+    "description": "操作成功提示",
+    "category": "消息"
+  },
+  {
+    "key": "message.error",
+    "description": "操作失败提示",
+    "category": "消息"
+  },
+  {
+    "key": "message.loading",
+    "description": "加载中提示",
+    "category": "消息"
+  }
+]
