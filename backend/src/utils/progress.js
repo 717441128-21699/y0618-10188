@@ -2,11 +2,11 @@ import { store } from '../data/store.js';
 
 export function calculateProgress(langCode) {
   const keys = store.getKeys();
-  const translations = store.getPublishedTranslations(langCode);
+  const completedStatus = store.getCompletedStatus(langCode);
 
   let completed = 0;
   keys.forEach(k => {
-    if (translations[k.key] && translations[k.key].trim() !== '') {
+    if (completedStatus[k.key] === true) {
       completed++;
     }
   });
@@ -14,10 +14,20 @@ export function calculateProgress(langCode) {
   const total = keys.length;
   const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
 
+  const publishedTranslations = store.getPublishedTranslations(langCode);
+  let publishedCount = 0;
+  keys.forEach(k => {
+    const v = publishedTranslations[k.key];
+    if (v && v.trim() !== '') {
+      publishedCount++;
+    }
+  });
+
   const draftTranslations = store.getDraftTranslations(langCode);
   let draftCompleted = 0;
   keys.forEach(k => {
-    if (draftTranslations[k.key] && draftTranslations[k.key].trim() !== '') {
+    const v = draftTranslations[k.key];
+    if (v && v.trim() !== '') {
       draftCompleted++;
     }
   });
@@ -31,8 +41,9 @@ export function calculateProgress(langCode) {
     percentage,
     draftCompleted,
     draftPercentage,
-    pendingDraft: total - draftCompleted,
+    pendingDraft: total - completed,
     pendingPublish: diff.added.length + diff.modified.length,
+    publishedCount,
   };
 }
 

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { loadLanguagePack, clearCache, clearLangCache, detectBrowserLanguage } from './loader.js';
+import { loadLanguagePack, clearCache, clearLangCache, detectBrowserLanguage, bumpCacheVersion } from './loader.js';
 
 const I18nContext = createContext(null);
 
@@ -15,11 +15,27 @@ export function I18nProvider({ children, availableLanguages = [] }) {
     return new Set(langPack.fallbackKeys);
   }, [langPack]);
 
-  const t = useCallback((key) => {
-    if (!langPack || !langPack.translations) return key;
-    const value = langPack.translations[key];
-    return value !== undefined ? value : key;
+  const baseLangPack = useMemo(() => {
+    if (!langPack || !langPack.baseTranslations) return {};
+    return langPack.baseTranslations;
   }, [langPack]);
+
+  const t = useCallback((key) => {
+    if (!langPack || !langPack.translations) {
+      const baseValue = baseLangPack[key];
+      return baseValue !== undefined && baseValue !== null && String(baseValue).trim() !== ''
+        ? baseValue
+        : '';
+    }
+    const value = langPack.translations[key];
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      return value;
+    }
+    const baseValue = baseLangPack[key];
+    return baseValue !== undefined && baseValue !== null && String(baseValue).trim() !== ''
+      ? baseValue
+      : '';
+  }, [langPack, baseLangPack]);
 
   const isFallback = useCallback((key) => {
     return fallbackSet.has(key);
@@ -44,8 +60,7 @@ export function I18nProvider({ children, availableLanguages = [] }) {
     if (!currentLang) return;
     setLoading(true);
     try {
-      clearLangCache(currentLang);
-      clearCache();
+      bumpCacheVersion();
       const pack = await loadLanguagePack(currentLang);
       setLangPack(pack);
     } catch (error) {

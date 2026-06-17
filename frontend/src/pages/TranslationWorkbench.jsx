@@ -117,6 +117,10 @@ export function TranslationWorkbench() {
     return entries.filter(e => e._dirty);
   }, [entries]);
 
+  const dirtyCompletedEntries = useMemo(() => {
+    return entries.filter(e => e._completedDirty);
+  }, [entries]);
+
   const pendingPublishCount = useMemo(() => {
     return entries.filter(e => e.publishStatus === 'draft-only' || e.publishStatus === 'modified').length;
   }, [entries]);
@@ -133,14 +137,15 @@ export function TranslationWorkbench() {
   const handleStatusChange = (key, completed) => {
     setEntries(prev => prev.map(e => {
       if (e.key === key) {
-        return { ...e, completed, _dirty: true };
+        return { ...e, completed, _completedDirty: true };
       }
       return e;
     }));
   };
 
   const handleSaveAll = async () => {
-    if (dirtyEntries.length === 0) {
+    const anyDirty = dirtyEntries.length > 0 || dirtyCompletedEntries.length > 0;
+    if (!anyDirty) {
       showToast('没有需要保存的更改', 'info');
       return;
     }
@@ -150,9 +155,13 @@ export function TranslationWorkbench() {
       dirtyEntries.forEach(e => {
         translations[e.key] = e.draftValue;
       });
-      await api.saveDraftTranslations(selectedLang, translations);
-      setEntries(prev => prev.map(e => ({ ...e, _dirty: false })));
-      showToast(`成功保存 ${dirtyEntries.length} 条翻译草稿`, 'success');
+      const completedMap = {};
+      dirtyCompletedEntries.forEach(e => {
+        completedMap[e.key] = e.completed;
+      });
+      await api.saveDraftTranslations(selectedLang, translations, completedMap);
+      setEntries(prev => prev.map(e => ({ ...e, _dirty: false, _completedDirty: false })));
+      showToast(`成功保存 ${dirtyEntries.length} 条翻译，${dirtyCompletedEntries.length} 条完成状态`, 'success');
       await loadEntries();
     } catch (error) {
       showToast(error.message, 'error');
@@ -302,9 +311,9 @@ export function TranslationWorkbench() {
           <button
             className="btn btn-primary"
             onClick={handleSaveAll}
-            disabled={dirtyEntries.length === 0 || saving}
+            disabled={(dirtyEntries.length === 0 && dirtyCompletedEntries.length === 0) || saving}
           >
-            {saving ? '保存中...' : `保存全部 (${dirtyEntries.length})`}
+            {saving ? '保存中...' : `保存全部 (${dirtyEntries.length + dirtyCompletedEntries.length})`}
           </button>
         </div>
       </div>

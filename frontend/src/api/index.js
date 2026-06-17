@@ -43,11 +43,14 @@ export const api = {
   },
 
   updateEntry: (lang, data) => request(`/translations/${lang}/entry`, { method: 'PUT', body: JSON.stringify(data) }),
-  batchUpdate: (lang, entries) => request(`/translations/${lang}/batch`, { method: 'PUT', body: JSON.stringify({ entries }) }),
+  batchUpdate: (lang, entries, completedMap) => request(`/translations/${lang}/batch`, {
+    method: 'PUT',
+    body: JSON.stringify({ entries, completedMap }),
+  }),
 
-  saveDraftTranslations: (lang, translationsMap) => {
+  saveDraftTranslations: (lang, translationsMap, completedMap) => {
     const entries = Object.entries(translationsMap).map(([key, value]) => ({ key, value }));
-    return api.batchUpdate(lang, entries);
+    return api.batchUpdate(lang, entries, completedMap);
   },
 
   getPublishDiff: (lang) => request(`/translations/${lang}/diff-publish`),

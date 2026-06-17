@@ -1,6 +1,28 @@
 const API_BASE = '/api/translations';
 
 const cache = new Map();
+const CACHE_VERSION_KEY = 'i18n-cache-version';
+
+function getCacheVersion() {
+  try {
+    return localStorage.getItem(CACHE_VERSION_KEY) || 'v1';
+  } catch {
+    return 'v1';
+  }
+}
+
+function makeCacheKey(lang) {
+  return `${lang}__${getCacheVersion()}`;
+}
+
+export function bumpCacheVersion() {
+  try {
+    const current = getCacheVersion();
+    const num = parseInt(current.replace('v', '')) || 1;
+    localStorage.setItem(CACHE_VERSION_KEY, `v${num + 1}`);
+  } catch {}
+  clearCache();
+}
 
 export function detectBrowserLanguage(availableLanguages = []) {
   const lang = navigator.language || navigator.userLanguage || 'zh';
@@ -26,8 +48,9 @@ async function loadDiffLanguage(lang) {
 }
 
 export async function loadLanguagePack(lang) {
-  if (cache.has(lang)) {
-    return cache.get(lang);
+  const cacheKey = makeCacheKey(lang);
+  if (cache.has(cacheKey)) {
+    return cache.get(cacheKey);
   }
 
   const [baseData, diffData] = await Promise.all([
@@ -39,21 +62,16 @@ export async function loadLanguagePack(lang) {
   const diffTranslations = diffData.translations || {};
 
   const merged = {};
+  const fallbackKeys = new Set();
+
   Object.keys(baseTranslations).forEach(key => {
     const baseValue = baseTranslations[key] || '';
     const diffValue = diffTranslations[key];
 
-    if (diffValue !== undefined && diffValue !== null && diffValue.trim() !== '') {
+    if (diffValue !== undefined && diffValue !== null && String(diffValue).trim() !== '') {
       merged[key] = diffValue;
     } else {
       merged[key] = baseValue;
-    }
-  });
-
-  const fallbackKeys = new Set();
-  Object.keys(baseTranslations).forEach(key => {
-    const diffValue = diffTranslations[key];
-    if (diffValue === undefined || diffValue === null || diffValue.trim() === '') {
       fallbackKeys.add(key);
     }
   });
@@ -67,7 +85,7 @@ export async function loadLanguagePack(lang) {
     fallbackKeys: Array.from(fallbackKeys),
   };
 
-  cache.set(lang, result);
+  cache.set(cacheKey, result);
   return result;
 }
 
@@ -76,7 +94,11 @@ export function clearCache() {
 }
 
 export function clearLangCache(lang) {
-  cache.delete(lang);
+  for (const key of cache.keys()) {
+    if (key.startsWith(`${lang}__`)) {
+      cache.delete(key);
+    }
+  }
 }
 
 export const i18nLoader = {
@@ -84,4 +106,5 @@ export const i18nLoader = {
   clearCache,
   clearLangCache,
   detectBrowserLanguage,
+  bumpCacheVersion,
 };

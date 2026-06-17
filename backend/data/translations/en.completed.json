@@ -1,0 +1,18 @@
+{
+  "common.confirm": true,
+  "common.cancel": true,
+  "common.save": true,
+  "common.delete": true,
+  "common.search": true,
+  "page.home.title": true,
+  "page.home.welcome": true,
+  "page.home.description": false,
+  "page.about.title": false,
+  "page.about.content": false,
+  "user.login": false,
+  "user.logout": false,
+  "user.profile": false,
+  "message.success": false,
+  "message.error": false,
+  "message.loading": false
+}

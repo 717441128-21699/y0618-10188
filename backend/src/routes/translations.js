@@ -38,6 +38,10 @@ router.post('/keys', (req, res) => {
       const published = store.getPublishedTranslations(lang.code);
       published[key] = '';
       store.savePublishedTranslations(lang.code, published);
+
+      const completed = store.getCompletedStatus(lang.code);
+      completed[key] = false;
+      store.saveCompletedStatus(lang.code, completed);
     });
 
     res.json(newKey);
@@ -118,11 +122,13 @@ router.get('/:lang/workbench', (req, res) => {
     const baseTrans = store.getPublishedTranslations(defaultLang.code);
     const draftTrans = store.getDraftTranslations(lang);
     const publishedTrans = store.getPublishedTranslations(lang);
+    const completedStatus = store.getCompletedStatus(lang);
 
     let entries = keys.map(k => {
       const baseValue = baseTrans[k.key] || '';
       const draftValue = draftTrans[k.key] || '';
       const publishedValue = publishedTrans[k.key] || '';
+      const completed = completedStatus[k.key] === true;
       const isDraftCompleted = draftValue.trim() !== '';
       const isPublishedCompleted = publishedValue.trim() !== '';
       const hasDiff = draftValue !== publishedValue;
@@ -137,10 +143,12 @@ router.get('/:lang/workbench', (req, res) => {
         description: k.description,
         category: k.category,
         baseValue,
+        defaultValue: baseValue,
         baseLanguage: defaultLang.code,
         draftValue,
         publishedValue,
         targetLanguage: lang,
+        completed,
         isDraftCompleted,
         isPublishedCompleted,
         publishStatus,
@@ -149,7 +157,7 @@ router.get('/:lang/workbench', (req, res) => {
     });
 
     if (status === 'pending') {
-      entries = entries.filter(e => !e.isDraftCompleted);
+      entries = entries.filter(e => !e.completed);
     } else if (status === 'draft') {
       entries = entries.filter(e => e.isDraftCompleted && !e.isPublishedCompleted);
     } else if (status === 'modified') {
@@ -196,23 +204,34 @@ router.put('/:lang/entry', (req, res) => {
 router.put('/:lang/batch', (req, res) => {
   try {
     const { lang } = req.params;
-    const { entries } = req.body;
-
-    if (!entries || !Array.isArray(entries)) {
-      return res.status(400).json({ error: 'entries 必须是数组' });
-    }
+    const { entries, completedMap } = req.body;
 
     const translations = store.getDraftTranslations(lang);
     const updated = [];
-    entries.forEach(e => {
-      if (e.key) {
-        translations[e.key] = e.value || '';
-        updated.push(e.key);
-      }
-    });
-    store.saveDraftTranslations(lang, translations);
+    if (entries && Array.isArray(entries)) {
+      entries.forEach(e => {
+        if (e.key) {
+          const newValue = e.value === null || e.value === undefined ? '' : String(e.value);
+          translations[e.key] = newValue;
+          updated.push(e.key);
+        }
+      });
+      store.saveDraftTranslations(lang, translations);
+    }
 
-    res.json({ success: true, updated: updated.length, updatedKeys: updated });
+    let savedCompleted = [];
+    if (completedMap && typeof completedMap === 'object') {
+      store.setCompletedBatch(lang, completedMap);
+      savedCompleted = Object.keys(completedMap);
+    }
+
+    res.json({
+      success: true,
+      updated: updated.length,
+      updatedKeys: updated,
+      completedUpdated: savedCompleted.length,
+      completedKeys: savedCompleted,
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -329,11 +348,14 @@ router.post('/:lang/import-preview', (req, res) => {
         total: Object.keys(data).length,
         addedCount: preview.added.length,
         overwrittenCount: preview.overwritten.length,
+        clearedCount: preview.cleared.length,
         skippedCount: preview.skipped.length,
         invalidCount: preview.invalid.length,
+        willProcess: preview.added.length + preview.overwritten.length + preview.cleared.length,
       },
       added: preview.added,
       overwritten: preview.overwritten,
+      cleared: preview.cleared,
       skipped: preview.skipped,
       invalid: preview.invalid,
     });
@@ -358,9 +380,10 @@ router.post('/:lang/import', (req, res) => {
     const failed = [];
     const skipped = [];
 
-    [...preview.added, ...preview.overwritten].forEach(item => {
+    [...preview.added, ...preview.overwritten, ...preview.cleared].forEach(item => {
       try {
-        existing[item.key] = item.newValue;
+        const newValue = item.newValue === null || item.newValue === undefined ? '' : String(item.newValue);
+        existing[item.key] = newValue;
         successful.push(item.key);
       } catch (e) {
         failed.push({ key: item.key, reason: e.message });
@@ -371,6 +394,14 @@ router.post('/:lang/import', (req, res) => {
     preview.invalid.forEach(item => failed.push({ key: item.key, reason: item.reason }));
 
     store.saveDraftTranslations(lang, existing);
+
+    if (preview.cleared.length > 0) {
+      const clearCompletedMap = {};
+      preview.cleared.forEach(item => {
+        clearCompletedMap[item.key] = false;
+      });
+      store.setCompletedBatch(lang, clearCompletedMap);
+    }
 
     store.addImportRecord({
       language: lang,
@@ -390,6 +421,9 @@ router.post('/:lang/import', (req, res) => {
         successful: successful.length,
         failed: failed.length,
         skipped: skipped.length,
+        added: preview.added.filter(a => successful.includes(a.key)).length,
+        overwritten: preview.overwritten.filter(a => successful.includes(a.key)).length,
+        cleared: preview.cleared.filter(a => successful.includes(a.key)).length,
       },
       successful,
       failed,

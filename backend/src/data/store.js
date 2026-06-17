@@ -11,6 +11,7 @@ const PATHS = {
   keys: path.join(DATA_DIR, 'keys.json'),
   draftTranslations: (lang) => path.join(DATA_DIR, `translations/${lang}.draft.json`),
   publishedTranslations: (lang) => path.join(DATA_DIR, `translations/${lang}.json`),
+  completedStatus: (lang) => path.join(DATA_DIR, `translations/${lang}.completed.json`),
   importHistory: path.join(DATA_DIR, 'import-history.json'),
 };
 
@@ -149,6 +150,21 @@ function initData() {
       const synced = syncKeysToTranslations(existing, keys);
       writeJSON(PATHS.draftTranslations(code), synced);
     }
+
+    if (!fs.existsSync(PATHS.completedStatus(code))) {
+      const completed = {};
+      Object.keys(defaultTrans).forEach(key => {
+        completed[key] = (defaultTrans[key] && defaultTrans[key].trim() !== '') || false;
+      });
+      writeJSON(PATHS.completedStatus(code), completed);
+    } else {
+      const existing = readJSON(PATHS.completedStatus(code), {});
+      const synced = {};
+      keys.forEach(k => {
+        synced[k.key] = existing[k.key] === true ? true : false;
+      });
+      writeJSON(PATHS.completedStatus(code), synced);
+    }
   };
 
   languages.forEach(lang => {
@@ -181,6 +197,38 @@ export const store = {
     return syncKeysToTranslations(data, keys);
   },
   savePublishedTranslations: (lang, data) => writeJSON(PATHS.publishedTranslations(lang), data),
+
+  getCompletedStatus: (lang) => {
+    const data = readJSON(PATHS.completedStatus(lang), {});
+    const keys = readJSON(PATHS.keys, []);
+    const result = {};
+    keys.forEach(k => {
+      result[k.key] = data[k.key] === true ? true : false;
+    });
+    return result;
+  },
+  saveCompletedStatus: (lang, data) => {
+    const keys = readJSON(PATHS.keys, []);
+    const result = {};
+    keys.forEach(k => {
+      result[k.key] = data[k.key] === true ? true : false;
+    });
+    writeJSON(PATHS.completedStatus(lang), result);
+  },
+  setCompletedForKey: (lang, key, completed) => {
+    const status = store.getCompletedStatus(lang);
+    status[key] = completed === true ? true : false;
+    store.saveCompletedStatus(lang, status);
+    return status;
+  },
+  setCompletedBatch: (lang, completedMap) => {
+    const status = store.getCompletedStatus(lang);
+    Object.keys(completedMap).forEach(key => {
+      status[key] = completedMap[key] === true ? true : false;
+    });
+    store.saveCompletedStatus(lang, status);
+    return status;
+  },
 
   publishTranslations: (lang) => {
     const draft = store.getDraftTranslations(lang);
@@ -292,6 +340,7 @@ export const store = {
 
     const added = [];
     const overwritten = [];
+    const cleared = [];
     const skipped = [];
     const invalid = [];
 
@@ -304,18 +353,18 @@ export const store = {
       }
 
       const currentValue = current[key] || '';
-      const newValue = (value || '').toString();
+      const newValue = value === null || value === undefined ? '' : String(value);
 
-      if (!newValue.trim()) {
-        if (currentValue.trim()) {
-          skipped.push({ key, currentValue, newValue, reason: '导入值为空，已跳过' });
+      if (newValue.trim() === '') {
+        if (currentValue.trim() !== '') {
+          cleared.push({ key, currentValue, newValue: '', reason: '导入空值，将清空当前译文' });
         } else {
-          skipped.push({ key, currentValue, newValue, reason: '导入值为空，已跳过' });
+          skipped.push({ key, currentValue, newValue: '', reason: '导入值为空且当前已为空' });
         }
         return;
       }
 
-      if (!currentValue.trim()) {
+      if (currentValue.trim() === '') {
         added.push({ key, currentValue, newValue });
       } else if (currentValue !== newValue) {
         overwritten.push({ key, currentValue, newValue });
@@ -324,6 +373,6 @@ export const store = {
       }
     });
 
-    return { added, overwritten, skipped, invalid };
+    return { added, overwritten, cleared, skipped, invalid };
   },
 };

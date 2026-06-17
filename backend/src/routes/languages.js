@@ -38,9 +38,14 @@ router.post('/', (req, res) => {
 
     const keys = store.getKeys();
     const emptyTrans = {};
-    keys.forEach(k => { emptyTrans[k.key] = ''; });
+    const completedInit = {};
+    keys.forEach(k => {
+      emptyTrans[k.key] = '';
+      completedInit[k.key] = false;
+    });
     store.saveDraftTranslations(code, emptyTrans);
     store.savePublishedTranslations(code, { ...emptyTrans });
+    store.saveCompletedStatus(code, completedInit);
 
     res.json({
       ...newLang,

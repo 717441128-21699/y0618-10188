@@ -242,7 +242,7 @@ function LanguageDetailModal({ language, isOpen, onClose, onJumpToWorkbench }) {
 function ImportPreviewModal({ isOpen, onClose, onConfirm, previewData, lang }) {
   if (!previewData) return null;
 
-  const { summary, added = [], overwritten = [], skipped = [], invalid = [] } = previewData;
+  const { summary, added = [], overwritten = [], cleared = [], skipped = [], invalid = [] } = previewData;
 
   return (
     <Modal
@@ -255,14 +255,14 @@ function ImportPreviewModal({ isOpen, onClose, onConfirm, previewData, lang }) {
           <button
             className="btn btn-primary"
             onClick={onConfirm}
-            disabled={summary.addedCount + summary.overwrittenCount === 0}
+            disabled={summary.willProcess === 0}
           >
-            确认导入 ({summary.addedCount + summary.overwrittenCount} 条)
+            确认导入 ({summary.willProcess || 0} 条)
           </button>
         </>
       }
     >
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: '1.5rem' }}>
+      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)', marginBottom: '1.5rem' }}>
         <div className="stat-card" style={{ padding: '1rem' }}>
           <div className="stat-value" style={{ fontSize: '1.5rem' }}>{summary.total}</div>
           <div className="stat-label">总数</div>
@@ -274,6 +274,10 @@ function ImportPreviewModal({ isOpen, onClose, onConfirm, previewData, lang }) {
         <div className="stat-card" style={{ padding: '1rem' }}>
           <div className="stat-value" style={{ fontSize: '1.5rem', color: '#f6ad55' }}>{summary.overwrittenCount}</div>
           <div className="stat-label">覆盖</div>
+        </div>
+        <div className="stat-card" style={{ padding: '1rem' }}>
+          <div className="stat-value" style={{ fontSize: '1.5rem', color: '#fc8181' }}>{summary.clearedCount}</div>
+          <div className="stat-label">清空</div>
         </div>
         <div className="stat-card" style={{ padding: '1rem' }}>
           <div className="stat-value" style={{ fontSize: '1.5rem', color: '#a0aec0' }}>{summary.skippedCount + summary.invalidCount}</div>
@@ -313,6 +317,25 @@ function ImportPreviewModal({ isOpen, onClose, onConfirm, previewData, lang }) {
               ))}
               {overwritten.length > 5 && (
                 <div style={{ color: '#718096', fontSize: '0.8rem' }}>... 还有 {overwritten.length - 5} 条</div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {cleared.length > 0 && (
+          <div style={{ marginBottom: '1rem' }}>
+            <h4 style={{ color: '#e53e3e', marginBottom: '0.5rem' }}>🗑️ 清空条目 ({cleared.length})</h4>
+            <div style={{ background: '#fff5f5', padding: '0.75rem', borderRadius: '6px' }}>
+              {cleared.slice(0, 5).map(item => (
+                <div key={item.key} style={{ fontSize: '0.85rem', padding: '0.25rem 0' }}>
+                  <span style={{ fontFamily: 'monospace', color: '#e53e3e' }}>{item.key}</span>
+                  <div style={{ marginLeft: '1rem', color: '#718096' }}>
+                    "{item.currentValue}" → <span style={{ color: '#e53e3e' }}>"" (清空)</span>
+                  </div>
+                </div>
+              ))}
+              {cleared.length > 5 && (
+                <div style={{ color: '#718096', fontSize: '0.8rem' }}>... 还有 {cleared.length - 5} 条</div>
               )}
             </div>
           </div>
@@ -497,10 +520,9 @@ export function LanguageManagement() {
       setShowPreviewModal(false);
       setImportData(null);
       setPreviewData(null);
-      showToast(
-        `导入完成：成功 ${result.summary.successful} 条，失败 ${result.summary.failed} 条，跳过 ${result.summary.skipped} 条`,
-        result.summary.successful > 0 ? 'success' : 'warning'
-      );
+      const s = result.summary;
+      let msg = `导入完成：共 ${s.total} 条 | 成功 ${s.successful}（新增 ${s.added || 0}、覆盖 ${s.overwritten || 0}、清空 ${s.cleared || 0}）| 失败 ${s.failed} | 跳过 ${s.skipped}`;
+      showToast(msg, s.successful > 0 ? 'success' : 'warning');
       loadLanguages();
     } catch (error) {
       showToast(error.message, 'error');
